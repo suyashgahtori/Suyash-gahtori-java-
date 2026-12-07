@@ -1,0 +1,338 @@
+import java.util.Scanner;
+
+class Product {
+    int id, stock;
+    String name;
+    double price;
+
+    Product(int id, String name, double price, int stock) {
+        this.id = id; this.name = name; this.price = price; this.stock = stock;
+    }
+
+    void show() {
+        System.out.printf("%d. %-12s Rs.%.2f | Stock: %d%n", id, name, price, stock);
+    }
+}
+
+class Cart {
+    Product[] items = new Product[3];
+    int[] qty = new int[3];
+    int count = 0;
+
+    int find(int id) {
+        for (int i = 0; i < count; i++)
+            if (items[i].id == id) return i;
+        return -1;
+    }
+
+    boolean add(Product p, int amount) {
+        int i = find(p.id);
+        int oldQty = (i == -1) ? 0 : qty[i];
+        if (amount <= 0 || oldQty + amount > p.stock) return false;
+
+        if (i == -1) {
+            if (count == 3) return false;
+            items[count] = p;
+            qty[count] = amount;
+            count++;
+        } else qty[i] += amount;
+        return true;
+    }
+
+    boolean remove(int id) {
+        int i = find(id);
+        if (i == -1) return false;
+        for (int j = i; j < count - 1; j++) {
+            items[j] = items[j + 1];
+            qty[j] = qty[j + 1];
+        }
+        count--;
+        return true;
+    }
+
+    double subtotal() {
+        double sum = 0;
+        for (int i = 0; i < count; i++) sum += items[i].price * qty[i];
+        return sum;
+    }
+
+    boolean isEmpty() { return count == 0; }
+
+    void show() {
+        if (isEmpty()) { System.out.println("Bill is empty."); return; }
+        System.out.println("\\nProduct       Qty   Unit Price    Total");
+        for (int i = 0; i < count; i++)
+            System.out.printf("%-13s %-5d Rs.%-10.2f Rs.%.2f%n",
+                    items[i].name, qty[i], items[i].price, items[i].price * qty[i]);
+    }
+
+    boolean stockValid() {
+        for (int i = 0; i < count; i++)
+            if (qty[i] > items[i].stock) return false;
+        return true;
+    }
+
+    void updateStock() {
+        for (int i = 0; i < count; i++) items[i].stock -= qty[i];
+    }
+}
+
+abstract class Customer {
+    int id;
+    String name;
+    Customer(int id, String name) { this.id = id; this.name = name; }
+    abstract double discountRate();
+}
+
+class RegularCustomer extends Customer {
+    RegularCustomer(int id, String name) { super(id, name); }
+    double discountRate() { return 0.05; }
+}
+
+class PremiumCustomer extends Customer {
+    PremiumCustomer(int id, String name) { super(id, name); }
+    double discountRate() { return 0.15; }
+}
+
+class Discount {
+    static double apply(double amount, double rate) {
+        return amount * (1 - rate);
+    }
+    static double apply(double amount, double rate, double couponRate) {
+        return apply(amount, rate) * (1 - couponRate);
+    }
+}
+
+interface Receipt {
+    void generateReceipt();
+}
+
+abstract class Payment implements Receipt {
+    double amount;
+    Payment(double amount) { this.amount = amount; }
+    abstract double calculateFee();
+}
+
+class UPIPayment extends Payment {
+    UPIPayment(double amount) { super(amount); }
+    double calculateFee() { return 0; }
+    public void generateReceipt() { System.out.println("Payment: UPI (simulated successful)"); }
+}
+
+class CardPayment extends Payment {
+    CardPayment(double amount) { super(amount); }
+    double calculateFee() { return amount * 0.02; }
+    public void generateReceipt() { System.out.println("Payment: Credit Card (simulated successful)"); }
+}
+
+class CashPayment extends Payment {
+    CashPayment(double amount) { super(amount); }
+    double calculateFee() { return 50; }
+    public void generateReceipt() { System.out.println("Payment: Cash on Delivery (collection pending)"); }
+}
+
+class Bill {
+    int billId;
+    Customer customer;
+    Cart cart;
+    boolean couponUsed = false;
+
+    Bill(int billId, Customer customer) {
+        this.billId = billId;
+        this.customer = customer;
+        cart = new Cart();
+    }
+
+    double discountedAmount() {
+        return couponUsed
+                ? Discount.apply(cart.subtotal(), customer.discountRate(), 0.05)
+                : Discount.apply(cart.subtotal(), customer.discountRate());
+    }
+
+    void show() {
+        System.out.println("\\n========== CURRENT BILL ==========");
+        System.out.println("Bill ID: " + billId + " | Customer: " + customer.name);
+        cart.show();
+        double sub = cart.subtotal();
+        double customerDiscount = sub * customer.discountRate();
+        double afterCustomer = sub - customerDiscount;
+        double couponDiscount = couponUsed ? afterCustomer * 0.05 : 0;
+        System.out.printf("Subtotal: Rs.%.2f%n", sub);
+        System.out.printf("Customer discount (%.0f%%): Rs.%.2f%n",
+                customer.discountRate() * 100, customerDiscount);
+        if (couponUsed) System.out.printf("Coupon discount (5%%): Rs.%.2f%n", couponDiscount);
+        System.out.printf("Net amount: Rs.%.2f%n", discountedAmount());
+    }
+
+    void finalizeBill(Payment payment) {
+        cart.updateStock(); // Stock changes only after confirmed checkout.
+        System.out.println("\\n========== FINAL INVOICE ==========");
+        System.out.println("Bill ID: " + billId + " | Customer: " + customer.name);
+        cart.show();
+        double sub = cart.subtotal();
+        double customerDiscount = sub * customer.discountRate();
+        double afterCustomer = sub - customerDiscount;
+        double couponDiscount = couponUsed ? afterCustomer * 0.05 : 0;
+        System.out.printf("Subtotal: Rs.%.2f%n", sub);
+        System.out.printf("Customer discount: Rs.%.2f%n", customerDiscount);
+        if (couponUsed) System.out.printf("Coupon discount: Rs.%.2f%n", couponDiscount);
+        System.out.printf("Discounted amount: Rs.%.2f%n", payment.amount);
+        System.out.printf("Payment fee: Rs.%.2f%n", payment.calculateFee());
+        System.out.printf("Final payable: Rs.%.2f%n", payment.amount + payment.calculateFee());
+        payment.generateReceipt();
+        System.out.println("Remaining stock:");
+        for (int i = 0; i < cart.count; i++)
+            System.out.println(cart.items[i].name + ": " + cart.items[i].stock);
+        System.out.println("Bill closed. Returning to main menu...");
+    }
+}
+
+public class Main {
+    static Scanner sc = new Scanner(System.in);
+    static Product[] products = {
+        new Product(101, "Keyboard", 1200, 5),
+        new Product(102, "Mouse", 600, 10),
+        new Product(103, "Headphones", 2000, 4)
+    };
+    static int nextBillId = 1001;
+
+    static int readInt(String message) {
+        while (true) {
+            System.out.print(message);
+            try {
+                int n = Integer.parseInt(sc.nextLine().trim());
+                return n;
+            } catch (NumberFormatException e) {
+                System.out.println("Invalid number. Try again.");
+            }
+        }
+    }
+
+    static String readText(String message) {
+        System.out.print(message);
+        return sc.nextLine().trim();
+    }
+
+    static Product findProduct(int id) {
+        for (Product p : products) if (p.id == id) return p;
+        return null;
+    }
+
+    static void showProducts() {
+        System.out.println("\\nID   Product       Price       Stock");
+        for (Product p : products) p.show();
+    }
+
+    static void billMenu(Bill bill) {
+        while (true) {
+            System.out.println("\\n========== BILL MANAGEMENT MENU ==========");
+            System.out.println("1. View Available Products");
+            System.out.println("2. Add Product to Bill");
+            System.out.println("3. Remove Product from Bill");
+            System.out.println("4. View Current Bill");
+            System.out.println("5. Apply Promotional Coupon");
+            System.out.println("6. Checkout and Make Payment");
+            System.out.println("7. Cancel Bill");
+            int choice = readInt("Enter your choice: ");
+
+            switch (choice) {
+                case 1:
+                    showProducts();
+                    break;
+                case 2: {
+                    showProducts();
+                    Product p = findProduct(readInt("Enter product ID: "));
+                    if (p == null) { System.out.println("Invalid product ID."); break; }
+                    int q = readInt("Enter quantity: ");
+                    if (bill.cart.add(p, q)) System.out.println("Product added.");
+                    else System.out.println("Invalid quantity, insufficient stock, or maximum 3 products reached.");
+                    break;
+                }
+                case 3: {
+                    int id = readInt("Enter product ID to remove: ");
+                    System.out.println(bill.cart.remove(id) ? "Product removed." : "Product not found in bill.");
+                    break;
+                }
+                case 4:
+                    bill.show();
+                    break;
+                case 5:
+                    if (bill.couponUsed) System.out.println("Coupon already applied.");
+                    else { bill.couponUsed = true; System.out.println("Coupon applied: extra 5% discount."); }
+                    break;
+                case 6:
+                    checkout(bill);
+                    if (bill.cart.isEmpty()) return; // Successful checkout closes this bill.
+                    break;
+                case 7:
+                    System.out.println("Bill cancelled. Inventory unchanged.");
+                    return;
+                default:
+                    System.out.println("Invalid menu choice.");
+            }
+        }
+    }
+
+    static void checkout(Bill bill) {
+        if (bill.cart.isEmpty()) { System.out.println("Cannot checkout an empty bill."); return; }
+        bill.show();
+        System.out.println("\\n========== PAYMENT MENU ==========");
+        System.out.println("1. UPI");
+        System.out.println("2. Credit Card");
+        System.out.println("3. Cash on Delivery");
+        System.out.println("4. Return to Bill Menu");
+        int choice = readInt("Enter your choice: ");
+
+        Payment payment;
+        double amount = bill.discountedAmount();
+        switch (choice) {
+            case 1: payment = new UPIPayment(amount); break;
+            case 2: payment = new CardPayment(amount); break;
+            case 3: payment = new CashPayment(amount); break;
+            case 4: return;
+            default: System.out.println("Invalid payment choice."); return;
+        }
+
+        System.out.printf("Payment fee: Rs.%.2f%n", payment.calculateFee());
+        System.out.printf("Final payable: Rs.%.2f%n", amount + payment.calculateFee());
+        if (!readText("Confirm checkout (Y/N): ").equalsIgnoreCase("Y")) {
+            System.out.println("Checkout cancelled. Stock unchanged.");
+            return;
+        }
+        if (!bill.cart.stockValid()) {
+            System.out.println("Stock changed; checkout rejected. Stock unchanged.");
+            return;
+        }
+        bill.finalizeBill(payment);
+        bill.cart = new Cart(); // Marks this bill as closed.
+    }
+
+    public static void main(String[] args) {
+        while (true) {
+            System.out.println("\\n========== RETAIL BILLING SYSTEM ==========");
+            System.out.println("1. Create New Bill");
+            System.out.println("2. Exit");
+            int choice = readInt("Enter your choice: ");
+
+            if (choice == 1) {
+                int id = readInt("Enter customer ID: ");
+                String name = readText("Enter customer name: ");
+                int type;
+                do {
+                    type = readInt("Customer category (1. Regular / 2. Premium): ");
+                    if (type != 1 && type != 2) System.out.println("Choose 1 or 2.");
+                } while (type != 1 && type != 2);
+
+                Customer customer = (type == 1)
+                        ? new RegularCustomer(id, name)
+                        : new PremiumCustomer(id, name);
+                Bill bill = new Bill(nextBillId++, customer);
+                System.out.println("Bill created successfully! Bill ID: " + bill.billId);
+                billMenu(bill);
+            } else if (choice == 2) {
+                System.out.println("Thank you. Exiting...");
+                break;
+            } else System.out.println("Invalid menu choice.");
+        }
+    }
+}
